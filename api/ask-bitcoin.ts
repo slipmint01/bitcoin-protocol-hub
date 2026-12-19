@@ -48,6 +48,8 @@ interface RateBucket {
   resetAt: number;
 }
 
+// Best-effort, ephemeral in-memory rate limiter (resets on serverless cold starts
+// and is not shared across concurrent instances).
 const rateBuckets = new Map<string, RateBucket>();
 
 function getClientKey(req: Request): string {

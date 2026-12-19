@@ -34,7 +34,7 @@ export function ChapterSidebar({
       className="hidden lg:flex lg:w-72 lg:shrink-0 lg:flex-col lg:gap-5"
     >
       <div className="sticky top-20 flex flex-col gap-4">
-        {/* Ch 0 → Ch 5 Curriculum Order */}
+        {/* Ch 0 → Ch 6 Curriculum Order */}
         <section className="rounded-xl border border-white/10 bg-[#0B1F3A] p-4">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-[#F4F6FA]">Curriculum</h2>

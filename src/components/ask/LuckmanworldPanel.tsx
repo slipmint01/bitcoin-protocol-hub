@@ -146,16 +146,42 @@ export function LuckmanworldPanel({
         }),
       });
 
-      const data = (await response.json()) as {
+      const contentType = response.headers.get('content-type') || '';
+      const isJson = contentType.toLowerCase().includes('application/json');
+      let data: {
         answer?: string;
         task?: LuckmanworldTask;
         error?: string;
-      };
+      } | null = null;
 
-      if (!response.ok || !data.answer) {
+      if (isJson) {
+        try {
+          data = (await response.json()) as {
+            answer?: string;
+            task?: LuckmanworldTask;
+            error?: string;
+          };
+        } catch {
+          data = null;
+        }
+      }
+
+      if (!response.ok) {
+        const statusLabel = `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
+        const detail =
+          data?.error ||
+          (!isJson
+            ? 'The API returned a non-JSON error response.'
+            : 'Luckmanworld could not answer right now.');
         setError(
-          data.error ||
-            'Luckmanworld could not answer right now. Try one of the instant preset comparisons below.',
+          `${statusLabel}: ${detail} Instant preset comparison cards remain available offline.`,
+        );
+        return;
+      }
+
+      if (!data?.answer) {
+        setError(
+          `HTTP ${response.status}: Luckmanworld returned an unexpected or empty response. Try one of the instant preset comparisons below.`,
         );
         return;
       }

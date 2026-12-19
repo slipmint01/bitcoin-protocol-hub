@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { LuckmanworldDrawer } from '@/src/components/ask/LuckmanworldDrawer';
 import {
@@ -29,6 +29,8 @@ export default function App() {
   const [syllabusOpen, setSyllabusOpen] = useState(false);
   const [lwDrawerOpen, setLwDrawerOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [readingProgress, setReadingProgress] = useState(0);
+  const [hideFloatingButton, setHideFloatingButton] = useState(false);
   const [labContext, setLabContext] = useState(
     'Protocol Labs: Block Weight & SegWit Calculator (default state)',
   );
@@ -47,6 +49,56 @@ export default function App() {
   }, [progress.lastChapterId]);
 
   const activeChapter = LESSON_CHAPTERS[activeChapterIndex];
+
+  // Track chapter scroll progress hairline & auto-hide floating assistant over long inspectors
+  useEffect(() => {
+    let rafId = 0;
+
+    function measure() {
+      rafId = 0;
+      const scrollTop = window.scrollY;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      setReadingProgress(docHeight > 0 ? Math.min(1, Math.max(0, scrollTop / docHeight)) : 0);
+
+      // On narrow/short viewports, hide the floating trigger while an inspector or table occupies the bottom area
+      const isCompactViewport = window.innerWidth < 1024 || window.innerHeight < 760;
+      if (!isCompactViewport) {
+        setHideFloatingButton(false);
+        return;
+      }
+
+      const inspectors = document.querySelectorAll('[data-inspector-section="true"]');
+      let overlapsBottomZone = false;
+      const zoneTop = window.innerHeight - 150;
+      const zoneBottom = window.innerHeight - 36;
+      inspectors.forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < zoneBottom && rect.bottom > zoneTop) {
+          overlapsBottomZone = true;
+        }
+      });
+      setHideFloatingButton(overlapsBottomZone);
+    }
+
+    function onScrollOrResize() {
+      if (rafId) {
+        return;
+      }
+      rafId = window.requestAnimationFrame(measure);
+    }
+
+    measure();
+    window.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+
+    return () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+      }
+      window.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+    };
+  }, [activeView, activeChapter.id]);
 
   const quizScoreCount = useMemo(() => {
     let correct = 0;
@@ -101,12 +153,13 @@ export default function App() {
         activeView={activeView}
         completedCount={progress.completedChapters.length}
         totalChapters={LESSON_CHAPTERS.length}
+        readingProgress={readingProgress}
         onSelectView={setActiveView}
         onOpenDrawer={() => setSyllabusOpen(true)}
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-        <div className="flex gap-10">
+        <div className="flex gap-10 lg:gap-12">
           <ChapterSidebar
             activeChapterId={activeChapter.id}
             activeView={activeView}
@@ -118,7 +171,7 @@ export default function App() {
             onOpenLuckmanworldDrawer={() => setLwDrawerOpen(true)}
           />
 
-          <div className="min-w-0 flex-1 max-w-3xl">
+          <div className="min-w-0 flex-1 max-w-3xl mx-auto lg:mx-0">
             {activeView === 'reader' && (
               <ChapterView
                 chapter={activeChapter}
@@ -160,9 +213,9 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="border-t border-white/10 bg-[#081326] pb-20 md:pb-8 pt-6">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8 text-xs text-[#7E91B0]">
-          <p className="font-medium text-[#B8C4D9]">
+      <footer className="border-t border-white/10 bg-[#081326] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10 pt-6">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8 text-xs text-[#9AB0CE]">
+          <p className="font-semibold text-[#D8E1EE]">
             Educational only. Not financial advice.
           </p>
           <p>
@@ -176,7 +229,10 @@ export default function App() {
           type="button"
           onClick={() => setLwDrawerOpen(true)}
           aria-label="Open Luckmanworld assistant"
-          className="fixed bottom-18 right-4 md:bottom-6 md:right-6 z-30 inline-flex min-h-[48px] items-center gap-2.5 rounded-full border border-[#D4A017]/60 bg-[#0B1F3A] px-4 py-2.5 text-xs font-semibold text-[#F4F6FA] shadow-lg shadow-black/40 hover:bg-[#102849] hover:border-[#D4A017] transition-colors cursor-pointer"
+          tabIndex={hideFloatingButton ? -1 : 0}
+          className={`fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] right-4 md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-6 z-30 hidden sm:inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#D4A017]/65 bg-[#0B1F3A] px-4 py-2 text-xs font-bold text-[#F4F6FA] shadow-lg shadow-black/45 hover:bg-[#102849] hover:border-[#D4A017] transition-[opacity,transform,background-color,border-color] duration-200 cursor-pointer ${
+            hideFloatingButton ? 'opacity-0 translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
+          }`}
         >
           <MessageSquare className="h-4 w-4 text-[#D4A017]" aria-hidden="true" />
           <span>Luckmanworld</span>

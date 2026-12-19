@@ -29,7 +29,7 @@ export function MobileBottomBar({
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[#081326]/95 backdrop-blur-md md:hidden"
+      className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/15 bg-[#081326]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
     >
       <div className="grid h-14 grid-cols-5 items-center">
         <button

@@ -76,19 +76,19 @@ export function PseudocodeBlock({ snippet }: { snippet: PseudocodeSnippet }) {
   const lines = snippet.code.split('\n');
 
   return (
-    <div className="my-2 max-w-[68ch] overflow-hidden rounded-xl border border-white/10 bg-[#081326]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0B1F3A] px-4 py-2.5">
-        <span className="text-xs font-semibold text-[#F4F6FA]">{snippet.title}</span>
-        <span className="text-[11px] font-medium text-[#D4A017]">
+    <div className="my-2 max-w-[68ch] overflow-hidden rounded-xl border border-white/15 bg-[#081326]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 bg-[#0B1F3A] px-4 py-3 sm:px-5">
+        <span className="text-xs sm:text-[13px] font-bold text-[#F4F6FA]">{snippet.title}</span>
+        <span className="text-[11px] font-semibold text-[#D4A017]">
           {snippet.languageLabel}
         </span>
       </div>
 
-      <pre className="overflow-x-auto p-4 font-mono-tabular text-xs leading-relaxed">
+      <pre className="overflow-x-auto p-4 sm:p-5 font-mono-tabular text-[12.5px] sm:text-[13px] leading-[1.68]">
         <code>
           {lines.map((line, idx) => (
             <div key={idx} className="flex gap-4">
-              <span className="w-5 select-none text-right text-[#7E91B0]/60">
+              <span className="w-5 shrink-0 select-none text-right text-[#7E91B0]/60">
                 {idx + 1}
               </span>
               <span className="flex-1 whitespace-pre">{highlightLine(line)}</span>
@@ -97,7 +97,7 @@ export function PseudocodeBlock({ snippet }: { snippet: PseudocodeSnippet }) {
         </code>
       </pre>
 
-      <div className="border-t border-white/10 bg-[#0B1F3A]/60 px-4 py-2 text-[11px] text-[#7E91B0]">
+      <div className="border-t border-white/10 bg-[#0B1F3A]/60 px-4 py-2.5 sm:px-5 text-xs text-[#9AB0CE]">
         {snippet.caption}
       </div>
     </div>

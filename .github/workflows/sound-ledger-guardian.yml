@@ -24,11 +24,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: npm
 
       - name: 1. Guard against leaked secrets & .env files
         run: |
@@ -37,15 +41,15 @@ jobs:
             exit 1
           fi
 
-          if grep -rnE 'VITE_GEMINI_API_KEY|NEXT_PUBLIC_GEMINI_API_KEY|AIza[0-9A-Za-z_-]{35}' src/ api/ 2>/dev/null; then
+          if grep -rnE 'VITE_GEMINI_API_KEY|NEXT_PUBLIC_GEMINI_API_KEY|AIza[0-9A-Za-z_-]{35}' src/ api/ index.html 2>/dev/null; then
             echo "::error::Potential client-exposed Gemini key detected in source files!"
             exit 1
           fi
 
           echo "Secret hygiene check passed."
 
-      - name: 2. Install dependencies
-        run: npm ci
+      - name: 2. Install dependencies (aligned with bun.lock)
+        run: bun install --frozen-lockfile
 
       - name: 3. TypeScript strict check
         run: npx tsc --noEmit
@@ -68,6 +72,7 @@ jobs:
             echo "| Check | Status / Count |"
             echo "| --- | --- |"
             echo "| Secret & .env Hygiene | Passed |"
+            echo "| Dependency Lockfile | bun.lock (frozen) |"
             echo "| TypeScript & Vite Build | Passed |"
             echo "| Educational Disclaimer | $HAS_DISCLAIMER |"
             echo "| Static Data Files (\`src/data/\`) | $DATA_FILES |"
