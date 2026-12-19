@@ -14,28 +14,38 @@ const ALLOWED_TASKS = new Set<LuckmanworldTask>([
   'quiz_coach',
 ]);
 
+const PRIMARY_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_MODEL = 'gemini-helium';
+const REQUEST_TIMEOUT_MS = 15_000;
+const DAILY_LIMIT_PER_VISITOR = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_BUCKET_MAP_SIZE = 5_000;
+
 const BASE_SYSTEM_INSTRUCTION = [
-  'You are Luckmanworld, a neutral Bitcoin protocol educator.',
+  'You are Luckmanworld, a crisp, neutral Bitcoin protocol educator.',
   'Always identify strictly as Luckmanworld if asked who you are.',
-  'Never provide financial, investment, trading, or price-prediction advice; if asked, politely state that you provide educational protocol explanations only.',
+  'Never provide financial, investment, trading, or price-prediction advice; if asked, state that you provide educational protocol explanations only.',
+  'Format answers to be punchy and scannable: lead with a 1-sentence direct answer, then provide 2 to 4 crisp bullet takeaways (`- **Lead-in:** explanation`) using backticks for protocol identifiers like `BIP 141`, `nBits`, or `SHA-256d`.',
 ].join(' ');
 
 const TASK_INSTRUCTIONS: Record<LuckmanworldTask, string> = {
   general_qa:
-    'Answer concisely in 2 to 4 clear, technically accurate sentences grounded in the provided chapter or Protocol Lab context when relevant.',
+    'Ground your 1-sentence direct answer and 2 to 4 bullet takeaways in the provided chapter or Protocol Lab context when relevant.',
   explain_chapter:
-    'Explain the provided Bitcoin chapter or Protocol Lab parameters simply in plain English in 3 to 4 crisp sentences using one clear mental model and zero hype.',
+    'Give a 1-sentence plain-English summary of the active chapter or Protocol Lab parameters using one clear mental model, followed by 2 to 4 concise bullet takeaways and zero hype.',
   compare_chains:
-    'Provide a balanced, neutral technical comparison between Bitcoin and Ethereum (or other named cryptocurrencies) in 3 to 5 concise sentences covering architecture tradeoffs such as UTXO vs. account/EVM state, 21M cap vs. dynamic issuance, PoW + full nodes vs. PoS validators, and upgrade culture.',
+    'Lead with 1 sentence summarizing the core architectural contrast between Bitcoin and Ethereum (or named chains), then give 3 to 4 crisp bullets covering UTXO vs. account/EVM state, 21M cap vs. dynamic issuance, PoW + full nodes vs. PoS validators, and upgrade culture.',
   quiz_coach:
-    'Generate exactly ONE short multiple-choice practice question (with options A–D) tailored to the active chapter or lab context, followed on the next line by a brief answer key and 1-sentence technical explanation.',
+    'Generate exactly ONE short multiple-choice practice question (with options A–D) tailored to the active chapter or lab context, followed by a brief **Answer:** line and 1-sentence technical explanation.',
 };
 
 const DEFAULT_TASK_PROMPTS: Record<LuckmanworldTask, string> = {
   general_qa: '',
   explain_chapter: 'Explain this chapter or active Protocol Lab simply.',
-  compare_chains: 'Compare Bitcoin vs. Ethereum on architecture, monetary policy, consensus, and upgrade culture.',
-  quiz_coach: 'Generate a 1-question multiple-choice practice check based on the current context.',
+  compare_chains:
+    'Compare Bitcoin vs. Ethereum on architecture, monetary policy, consensus, and upgrade culture.',
+  quiz_coach:
+    'Generate a 1-question multiple-choice practice check based on the current context.',
 };
 
 const MAX_QUESTION_LENGTH = 500;
@@ -48,20 +58,39 @@ interface RateBucket {
   resetAt: number;
 }
 
-// Best-effort, ephemeral in-memory rate limiter (resets on serverless cold starts
-// and is not shared across concurrent instances).
+// Best-effort, ephemeral in-memory burst & daily quota limiters (reset on
+// serverless cold starts and are not shared across concurrent instances).
 const rateBuckets = new Map<string, RateBucket>();
+const dailyQuotaBuckets = new Map<string, RateBucket>();
+
+function pruneExpiredBuckets(buckets: Map<string, RateBucket>, now: number): void {
+  if (buckets.size <= MAX_BUCKET_MAP_SIZE) {
+    return;
+  }
+  for (const [key, bucket] of buckets.entries()) {
+    if (now >= bucket.resetAt) {
+      buckets.delete(key);
+    }
+  }
+}
 
 function getClientKey(req: Request): string {
   const forwarded = req.headers['x-forwarded-for'];
+  if (Array.isArray(forwarded) && forwarded.length > 0) {
+    const first = forwarded[0]?.split(',')[0]?.trim();
+    if (first) {
+      return first;
+    }
+  }
   if (typeof forwarded === 'string' && forwarded.trim().length > 0) {
     return forwarded.split(',')[0].trim();
   }
-  return req.socket.remoteAddress || 'unknown';
+  return req.socket?.remoteAddress || 'unknown';
 }
 
 function checkRateLimit(clientKey: string): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now();
+  pruneExpiredBuckets(rateBuckets, now);
   const existing = rateBuckets.get(clientKey);
 
   if (!existing || now >= existing.resetAt) {
@@ -81,6 +110,44 @@ function checkRateLimit(clientKey: string): { allowed: boolean; retryAfterSec: n
   return { allowed: true, retryAfterSec: 0 };
 }
 
+function checkAndConsumeDailyQuota(clientKey: string): {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSec: number;
+} {
+  const now = Date.now();
+  pruneExpiredBuckets(dailyQuotaBuckets, now);
+  const existing = dailyQuotaBuckets.get(clientKey);
+
+  if (!existing || now >= existing.resetAt) {
+    dailyQuotaBuckets.set(clientKey, {
+      count: 1,
+      resetAt: now + DAY_MS,
+    });
+    return {
+      allowed: true,
+      remaining: Math.max(0, DAILY_LIMIT_PER_VISITOR - 1),
+      retryAfterSec: 0,
+    };
+  }
+
+  if (existing.count >= DAILY_LIMIT_PER_VISITOR) {
+    const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSec,
+    };
+  }
+
+  existing.count += 1;
+  return {
+    allowed: true,
+    remaining: Math.max(0, DAILY_LIMIT_PER_VISITOR - existing.count),
+    retryAfterSec: 0,
+  };
+}
+
 function sanitizeContext(raw: unknown, fallbackChapter: unknown): string {
   if (typeof raw === 'string' && raw.trim().length > 0) {
     return raw.trim().slice(0, MAX_CONTEXT_LENGTH);
@@ -98,6 +165,74 @@ function sanitizeContext(raw: unknown, fallbackChapter: unknown): string {
   return '';
 }
 
+function isAuthError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message.toLowerCase() : '';
+  return (
+    message.includes('api_key_invalid') ||
+    message.includes('permission_denied') ||
+    message.includes('401') ||
+    message.includes('403')
+  );
+}
+
+async function generateWithTimeout(
+  ai: GoogleGenAI,
+  model: string,
+  input: string,
+  systemInstruction: string,
+): Promise<string> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      controller.abort(new Error('Upstream model timeout'));
+      reject(new Error('Upstream model timeout'));
+    }, REQUEST_TIMEOUT_MS);
+  });
+
+  try {
+    const interactionPromise = ai.interactions.create(
+      {
+        model,
+        input,
+        system_instruction: systemInstruction,
+        store: false,
+      },
+      {
+        signal: controller.signal,
+        timeout_ms: REQUEST_TIMEOUT_MS,
+      },
+    );
+
+    const interaction = await Promise.race([interactionPromise, timeoutPromise]);
+    const answer = interaction.output_text?.trim();
+    if (!answer) {
+      throw new Error('Empty response from model');
+    }
+    return answer;
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
+async function askWithFallback(
+  ai: GoogleGenAI,
+  input: string,
+  systemInstruction: string,
+): Promise<string> {
+  try {
+    return await generateWithTimeout(ai, PRIMARY_MODEL, input, systemInstruction);
+  } catch (primaryErr) {
+    if (isAuthError(primaryErr)) {
+      throw primaryErr;
+    }
+    return await generateWithTimeout(ai, FALLBACK_MODEL, input, systemInstruction);
+  }
+}
+
 interface AskRequestBody {
   question?: unknown;
   task?: unknown;
@@ -109,16 +244,6 @@ export async function handleAskBitcoin(req: Request, res: Response): Promise<voi
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ error: 'Method not allowed. Use POST /api/ask-bitcoin.' });
-    return;
-  }
-
-  const clientKey = getClientKey(req);
-  const rate = checkRateLimit(clientKey);
-  if (!rate.allowed) {
-    res.setHeader('Retry-After', String(rate.retryAfterSec));
-    res.status(429).json({
-      error: `Rate limit reached for Luckmanworld. Please wait ${rate.retryAfterSec}s or use the instant preset cards below.`,
-    });
     return;
   }
 
@@ -149,16 +274,37 @@ export async function handleAskBitcoin(req: Request, res: Response): Promise<voi
     return;
   }
 
-  const contextText = sanitizeContext(body.context, body.chapterTitle);
-
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     res.status(503).json({
       error:
-        'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets for live responses, or use the offline preset cards below.',
+        'Live AI guide is currently unavailable on this server. Offline comparison guides remain available.',
     });
     return;
   }
+
+  const clientKey = getClientKey(req);
+  const rate = checkRateLimit(clientKey);
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', String(rate.retryAfterSec));
+    res.status(429).json({
+      error: `Too many requests in a short window. Please wait ${rate.retryAfterSec}s or browse the offline comparison guides.`,
+    });
+    return;
+  }
+
+  const daily = checkAndConsumeDailyQuota(clientKey);
+  res.setHeader('X-Daily-Questions-Remaining', String(daily.remaining));
+  if (!daily.allowed) {
+    res.setHeader('Retry-After', String(daily.retryAfterSec));
+    res.status(429).json({
+      error: `Daily live question limit reached (${DAILY_LIMIT_PER_VISITOR}/day). Offline comparison guides remain available anytime.`,
+      remainingDailyQuestions: 0,
+    });
+    return;
+  }
+
+  const contextText = sanitizeContext(body.context, body.chapterTitle);
 
   try {
     const ai = new GoogleGenAI({
@@ -172,53 +318,39 @@ export async function handleAskBitcoin(req: Request, res: Response): Promise<voi
     }
     promptParts.push(`User request: ${effectiveQuestion}`);
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: promptParts.join('\n\n'),
-      system_instruction: `${BASE_SYSTEM_INSTRUCTION} ${TASK_INSTRUCTIONS[task]}`,
-      store: false,
-    });
-
-    const answer = interaction.output_text?.trim();
-    if (!answer) {
-      res.status(502).json({
-        error: 'Luckmanworld received an empty response. Please try rephrasing your question.',
-      });
-      return;
-    }
+    const answer = await askWithFallback(
+      ai,
+      promptParts.join('\n\n'),
+      `${BASE_SYSTEM_INSTRUCTION} ${TASK_INSTRUCTIONS[task]}`,
+    );
 
     res.status(200).json({
       assistant: 'Luckmanworld',
       task,
       answer,
+      remainingDailyQuestions: daily.remaining,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Unexpected server error.';
-    const lower = message.toLowerCase();
-
-    if (
-      lower.includes('api_key_invalid') ||
-      lower.includes('permission_denied') ||
-      lower.includes('403')
-    ) {
+    if (isAuthError(err)) {
       res.status(401).json({
         error:
-          'The server Gemini API key was rejected. Check GEMINI_API_KEY in Settings > Secrets.',
+          'Live AI authentication failed. Offline comparison guides remain available.',
       });
       return;
     }
 
-    if (lower.includes('resource_exhausted') || lower.includes('429')) {
+    const message = err instanceof Error ? err.message.toLowerCase() : '';
+    if (message.includes('resource_exhausted') || message.includes('429')) {
       res.status(429).json({
         error:
-          'Upstream Gemini quota limit reached. Try again shortly or browse the instant preset cards below.',
+          'Live AI service is busy right now. Please try again shortly or browse the offline comparison guides.',
       });
       return;
     }
 
-    res.status(500).json({
+    res.status(502).json({
       error:
-        'Luckmanworld could not reach the model right now. Static lessons and preset comparisons remain available offline.',
+        'Luckmanworld could not reach the model in time. Static chapters and offline comparison guides remain available.',
     });
   }
 }

@@ -29,6 +29,7 @@ export default function App() {
   const [syllabusOpen, setSyllabusOpen] = useState(false);
   const [lwDrawerOpen, setLwDrawerOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [remainingDailyQuestions, setRemainingDailyQuestions] = useState<number | null>(null);
   const [readingProgress, setReadingProgress] = useState(0);
   const [hideFloatingButton, setHideFloatingButton] = useState(false);
   const [labContext, setLabContext] = useState(
@@ -37,6 +38,10 @@ export default function App() {
 
   const handleAddMessages = useCallback((newMessages: ChatMessage[]) => {
     setChatMessages((prev) => [...prev, ...newMessages]);
+  }, []);
+
+  const handleClearMessages = useCallback(() => {
+    setChatMessages([]);
   }, []);
 
   const handleLabContextChange = useCallback((summary: string) => {
@@ -201,13 +206,18 @@ export default function App() {
             )}
 
             {activeView === 'ask' && (
-              <LuckmanworldPanel
-                activeChapter={activeChapter}
-                contextSummary={contextSummary}
-                contextLabel={contextLabel}
-                messages={chatMessages}
-                onAddMessages={handleAddMessages}
-              />
+              <div className="h-[calc(100dvh-10.5rem)] md:h-[calc(100dvh-10rem)] min-h-[500px] max-h-[820px]">
+                <LuckmanworldPanel
+                  activeChapter={activeChapter}
+                  contextSummary={contextSummary}
+                  contextLabel={contextLabel}
+                  messages={chatMessages}
+                  remainingDailyQuestions={remainingDailyQuestions}
+                  onRemainingDailyQuestionsChange={setRemainingDailyQuestions}
+                  onAddMessages={handleAddMessages}
+                  onClearMessages={handleClearMessages}
+                />
+              </div>
             )}
           </div>
         </div>
@@ -263,7 +273,10 @@ export default function App() {
         contextSummary={contextSummary}
         contextLabel={contextLabel}
         messages={chatMessages}
+        remainingDailyQuestions={remainingDailyQuestions}
+        onRemainingDailyQuestionsChange={setRemainingDailyQuestions}
         onAddMessages={handleAddMessages}
+        onClearMessages={handleClearMessages}
         onClose={() => setLwDrawerOpen(false)}
       />
     </div>
