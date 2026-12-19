@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { calculateBlockWeight, MAX_BLOCK_WEIGHT_WU } from '@/src/lib/bitcoinMath';
 
@@ -15,7 +15,11 @@ const PRESETS: Preset[] = [
   { label: 'Over-Weight', base: 850_000, witness: 1_650_000 },
 ];
 
-export function BlockWeightCalculator() {
+interface BlockWeightCalculatorProps {
+  onContextChange?: (summary: string) => void;
+}
+
+export function BlockWeightCalculator({ onContextChange }: BlockWeightCalculatorProps = {}) {
   const [baseBytes, setBaseBytes] = useState(680_000);
   const [witnessBytes, setWitnessBytes] = useState(1_120_000);
 
@@ -23,6 +27,12 @@ export function BlockWeightCalculator() {
     () => calculateBlockWeight(baseBytes, witnessBytes),
     [baseBytes, witnessBytes],
   );
+
+  useEffect(() => {
+    onContextChange?.(
+      `Protocol Lab: Block Weight & SegWit Calculator | base_size=${result.baseSizeBytes} B, witness_size=${result.witnessSizeBytes} B, total_size=${result.totalSizeBytes} B, weight=${result.weightUnits} WU, virtual_size=${result.virtualBytes} vB, passes_4M_WU=${result.passesConsensus}`,
+    );
+  }, [onContextChange, result]);
 
   const clampedBarPct = Math.min(100, result.utilizationPercent);
 

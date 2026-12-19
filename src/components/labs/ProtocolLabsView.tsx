@@ -5,7 +5,11 @@ import { NakamotoReorgSimulator } from './NakamotoReorgSimulator';
 
 type LabTab = 'weight' | 'reorg' | 'classifier';
 
-export function ProtocolLabsView() {
+interface ProtocolLabsViewProps {
+  onLabContextChange?: (summary: string) => void;
+}
+
+export function ProtocolLabsView({ onLabContextChange }: ProtocolLabsViewProps = {}) {
   const [activeLab, setActiveLab] = useState<LabTab>('weight');
 
   const tabs: Array<{ id: LabTab; label: string }> = [
@@ -54,9 +58,15 @@ export function ProtocolLabsView() {
         </div>
       </header>
 
-      {activeLab === 'weight' && <BlockWeightCalculator />}
-      {activeLab === 'reorg' && <NakamotoReorgSimulator />}
-      {activeLab === 'classifier' && <ConsensusPolicyClassifier />}
+      {activeLab === 'weight' && (
+        <BlockWeightCalculator onContextChange={onLabContextChange} />
+      )}
+      {activeLab === 'reorg' && (
+        <NakamotoReorgSimulator onContextChange={onLabContextChange} />
+      )}
+      {activeLab === 'classifier' && (
+        <ConsensusPolicyClassifier onContextChange={onLabContextChange} />
+      )}
     </div>
   );
 }

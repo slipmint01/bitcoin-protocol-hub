@@ -10,6 +10,8 @@ import type { LessonChapter } from '@/src/types/lesson';
 interface LuckmanworldDrawerProps {
   open: boolean;
   activeChapter: LessonChapter;
+  contextSummary: string;
+  contextLabel: string;
   messages: ChatMessage[];
   onAddMessages: (newMessages: ChatMessage[]) => void;
   onClose: () => void;
@@ -18,6 +20,8 @@ interface LuckmanworldDrawerProps {
 export function LuckmanworldDrawer({
   open,
   activeChapter,
+  contextSummary,
+  contextLabel,
   messages,
   onAddMessages,
   onClose,
@@ -40,7 +44,6 @@ export function LuckmanworldDrawer({
       />
 
       <div className="relative z-10 flex max-h-[90vh] md:max-h-screen w-full md:max-w-lg flex-col rounded-t-3xl md:rounded-none border-t md:border-t-0 md:border-l border-white/15 bg-[#081326] shadow-2xl">
-        {/* Grab handle on mobile */}
         <div className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-white/20 md:hidden" />
 
         <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#0B1F3A] px-5 py-4">
@@ -69,6 +72,8 @@ export function LuckmanworldDrawer({
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           <LuckmanworldPanel
             activeChapter={activeChapter}
+            contextSummary={contextSummary}
+            contextLabel={contextLabel}
             messages={messages}
             onAddMessages={onAddMessages}
             compact

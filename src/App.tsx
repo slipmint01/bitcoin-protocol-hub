@@ -29,9 +29,16 @@ export default function App() {
   const [syllabusOpen, setSyllabusOpen] = useState(false);
   const [lwDrawerOpen, setLwDrawerOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [labContext, setLabContext] = useState(
+    'Protocol Labs: Block Weight & SegWit Calculator (default state)',
+  );
 
   const handleAddMessages = useCallback((newMessages: ChatMessage[]) => {
     setChatMessages((prev) => [...prev, ...newMessages]);
+  }, []);
+
+  const handleLabContextChange = useCallback((summary: string) => {
+    setLabContext(summary);
   }, []);
 
   const activeChapterIndex = useMemo(() => {
@@ -50,6 +57,26 @@ export default function App() {
     }
     return correct;
   }, [progress.quizAnswers]);
+
+  const { contextLabel, contextSummary } = useMemo(() => {
+    if (activeView === 'labs') {
+      return {
+        contextLabel: 'Active Protocol Lab',
+        contextSummary: labContext,
+      };
+    }
+    if (activeView === 'quiz') {
+      const answeredCount = Object.keys(progress.quizAnswers).length;
+      return {
+        contextLabel: 'Quiz Hub',
+        contextSummary: `Quiz Hub Assessment | answered=${answeredCount}/${QUIZ_QUESTIONS.length}, correct=${quizScoreCount}/${QUIZ_QUESTIONS.length} | Last viewed chapter: Ch ${activeChapter.number}: ${activeChapter.title}`,
+      };
+    }
+    return {
+      contextLabel: `Ch ${activeChapter.number} · ${activeChapter.shortTitle}`,
+      contextSummary: `Chapter ${activeChapter.number}: ${activeChapter.title}\nSummary: ${activeChapter.summary}`,
+    };
+  }, [activeView, activeChapter, labContext, progress.quizAnswers, quizScoreCount]);
 
   function handleSelectChapter(chapterId: ChapterId) {
     setActiveChapter(chapterId);
@@ -107,7 +134,9 @@ export default function App() {
               />
             )}
 
-            {activeView === 'labs' && <ProtocolLabsView />}
+            {activeView === 'labs' && (
+              <ProtocolLabsView onLabContextChange={handleLabContextChange} />
+            )}
 
             {activeView === 'quiz' && (
               <QuizHub
@@ -121,6 +150,8 @@ export default function App() {
             {activeView === 'ask' && (
               <LuckmanworldPanel
                 activeChapter={activeChapter}
+                contextSummary={contextSummary}
+                contextLabel={contextLabel}
                 messages={chatMessages}
                 onAddMessages={handleAddMessages}
               />
@@ -140,7 +171,6 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Floating Luckmanworld Launcher (visible on desktop or when not inside full Luckmanworld view) */}
       {activeView !== 'ask' && !lwDrawerOpen && (
         <button
           type="button"
@@ -174,6 +204,8 @@ export default function App() {
       <LuckmanworldDrawer
         open={lwDrawerOpen}
         activeChapter={activeChapter}
+        contextSummary={contextSummary}
+        contextLabel={contextLabel}
         messages={chatMessages}
         onAddMessages={handleAddMessages}
         onClose={() => setLwDrawerOpen(false)}

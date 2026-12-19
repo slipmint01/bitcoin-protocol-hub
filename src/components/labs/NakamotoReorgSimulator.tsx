@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   calculateNakamotoReorgProbability,
   findConfirmationsThreshold,
   generateReorgCurve,
 } from '@/src/lib/bitcoinMath';
 
-export function NakamotoReorgSimulator() {
+interface NakamotoReorgSimulatorProps {
+  onContextChange?: (summary: string) => void;
+}
+
+export function NakamotoReorgSimulator({ onContextChange }: NakamotoReorgSimulatorProps = {}) {
   const [attackerPct, setAttackerPct] = useState(20);
   const [confirmations, setConfirmations] = useState(6);
 
@@ -36,6 +40,12 @@ export function NakamotoReorgSimulator() {
       : probPercent >= 0.001
         ? `${probPercent.toFixed(3)}%`
         : `${probPercent.toExponential(2)}%`;
+
+  useEffect(() => {
+    onContextChange?.(
+      `Protocol Lab: Nakamoto Reorg Probability Simulator | attacker_hashrate_q=${attackerPct}%, confirmations_z=${confirmations}, catch_up_probability=${formattedProb}, confs_for_lt_1pct=${conf1Pct ?? '>100'}, confs_for_lt_0_1pct=${conf01Pct ?? '>100'}`,
+    );
+  }, [onContextChange, attackerPct, confirmations, formattedProb, conf1Pct, conf01Pct]);
 
   return (
     <section className="rounded-xl border border-white/10 bg-[#0B1F3A] p-5 sm:p-6">

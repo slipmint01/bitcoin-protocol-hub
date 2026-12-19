@@ -1,9 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import { CLASSIFIER_EDGE_CASES } from '@/src/data/lessons/classifierDrill';
 import type { RuleClassification } from '@/src/types/lesson';
 
-export function ConsensusPolicyClassifier() {
+interface ConsensusPolicyClassifierProps {
+  onContextChange?: (summary: string) => void;
+}
+
+export function ConsensusPolicyClassifier({
+  onContextChange,
+}: ConsensusPolicyClassifierProps = {}) {
   const [selections, setSelections] = useState<Record<string, RuleClassification>>({});
 
   const summary = useMemo(() => {
@@ -20,6 +26,12 @@ export function ConsensusPolicyClassifier() {
     }
     return { answered, correct, total: CLASSIFIER_EDGE_CASES.length };
   }, [selections]);
+
+  useEffect(() => {
+    onContextChange?.(
+      `Protocol Lab: Consensus vs. Mempool Policy Classifier | answered=${summary.answered}/${summary.total}, correct=${summary.correct}/${summary.total}`,
+    );
+  }, [onContextChange, summary]);
 
   function handlePick(id: string, choice: RuleClassification) {
     setSelections((prev) => ({
