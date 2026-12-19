@@ -1,0 +1,79 @@
+name: Sound Ledger Guardian
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-audit:
+    name: Secret Scan, Typecheck, Build & Curriculum Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 1. Guard against leaked secrets & .env files
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$'; then
+            echo "::error::An environment file (.env) is tracked in Git! Remove it immediately."
+            exit 1
+          fi
+
+          if grep -rnE 'VITE_GEMINI_API_KEY|NEXT_PUBLIC_GEMINI_API_KEY|AIza[0-9A-Za-z_-]{35}' src/ api/ 2>/dev/null; then
+            echo "::error::Potential client-exposed Gemini key detected in source files!"
+            exit 1
+          fi
+
+          echo "Secret hygiene check passed."
+
+      - name: 2. Install dependencies
+        run: npm ci
+
+      - name: 3. TypeScript strict check
+        run: npx tsc --noEmit
+
+      - name: 4. Production build check
+        run: npm run build
+
+      - name: 5. Audit learning content & generate run summary
+        run: |
+          CHAPTER_COUNT=$(grep -roE 'Chapter [0-9]+|Ch [0-9]+' src/ 2>/dev/null | sort -u | wc -l || echo 0)
+          DATA_FILES=$(find src/data -type f \( -name '*.ts' -o -name '*.json' -o -name '*.md' \) 2>/dev/null | wc -l || echo 0)
+          HAS_DISCLAIMER="Missing"
+          if grep -rqi "Educational only" src/ index.html 2>/dev/null; then
+            HAS_DISCLAIMER="Present"
+          fi
+
+          {
+            echo "## Sound Ledger — Curriculum & Quality Report"
+            echo ""
+            echo "| Check | Status / Count |"
+            echo "| --- | --- |"
+            echo "| Secret & .env Hygiene | Passed |"
+            echo "| TypeScript & Vite Build | Passed |"
+            echo "| Educational Disclaimer | $HAS_DISCLAIMER |"
+            echo "| Static Data Files (\`src/data/\`) | $DATA_FILES |"
+            echo "| Chapter References Found | $CHAPTER_COUNT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$HAS_DISCLAIMER" = "Missing" ]; then
+            echo "::warning::Educational disclaimer ('Educational only') was not found in src/ or index.html."
+          fi
