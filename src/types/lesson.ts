@@ -4,7 +4,8 @@ export type ChapterId =
   | 'open-source-forks'
   | 'blocksize-war-2017'
   | 'fifty-one-attacks'
-  | 'security-patching';
+  | 'security-patching'
+  | 'taproot-schnorr';
 
 export type DiagramKind =
   | 'genesis'
@@ -12,7 +13,8 @@ export type DiagramKind =
   | 'forks'
   | 'blocksize'
   | 'fifty-one'
-  | 'patching';
+  | 'patching'
+  | 'taproot';
 
 export interface CheckCallout {
   id: string;

@@ -17,6 +17,7 @@ export function ChapterDiagram({ kind, title, caption }: ChapterDiagramProps) {
     blocksize: ['UTXO vs Witness Strip', 'TXID Non-Malleability'],
     'fifty-one': ['Private Reorg Race', 'Invalid Rule Rejected'],
     patching: ['CVE-2018-17144 Flow', 'Upgrade Lag Curve'],
+    taproot: ['Key-Path Spend', 'MAST Script-Path'],
   };
 
   const [primaryLabel, secondaryLabel] = toggleLabels[kind];
@@ -70,6 +71,7 @@ export function ChapterDiagram({ kind, title, caption }: ChapterDiagramProps) {
         {kind === 'blocksize' && <SegWitSerializationSvg mode={mode} />}
         {kind === 'fifty-one' && <ReorgTimelineSvg mode={mode} />}
         {kind === 'patching' && <PatchingTimelineSvg mode={mode} />}
+        {kind === 'taproot' && <TaprootSvg mode={mode} />}
       </div>
 
       <figcaption className="mt-3 text-xs leading-relaxed text-[#B8C4D9]">
@@ -780,6 +782,129 @@ function PatchingTimelineSvg({ mode }: { mode: 'primary' | 'secondary' }) {
           </text>
         </>
       )}
+    </svg>
+  );
+}
+
+function TaprootSvg({ mode }: { mode: 'primary' | 'secondary' }) {
+  const isScriptPath = mode === 'secondary';
+  return (
+    <svg
+      viewBox="0 0 680 270"
+      className="h-auto w-full"
+      role="img"
+      aria-label="Taproot P2TR output showing key-path spend versus MAST script-path Merkle reveal"
+    >
+      <rect x="24" y="20" width="632" height="230" rx="10" fill="#0B1F3A" stroke="#334E73" strokeWidth="1.5" />
+      <text x="44" y="48" fill="#F4F6FA" fontSize="14" fontWeight="600">
+        {isScriptPath
+          ? 'BIP 341 Script-Path Spend: Reveal Executed Leaf + Merkle Proof Only'
+          : 'BIP 341 Key-Path Spend: Single 64 B Schnorr Signature (Full Script Privacy)'}
+      </text>
+
+      {/* Internal Key P + Merkle Root -> Output Key Q */}
+      <rect x="44" y="84" width="144" height="58" rx="8" fill="#081326" stroke="#D4A017" strokeWidth="1.5" />
+      <text x="116" y="109" textAnchor="middle" fill="#D4A017" fontSize="11.5" fontWeight="600">
+        Internal Key P
+      </text>
+      <text x="116" y="128" textAnchor="middle" fill="#B8C4D9" fontSize="10" fontFamily="monospace">
+        Single or MuSig2
+      </text>
+
+      <text x="206" y="118" textAnchor="middle" fill="#F4F6FA" fontSize="16" fontWeight="600">
+        +
+      </text>
+
+      <rect
+        x="224"
+        y="74"
+        width="176"
+        height="78"
+        rx="8"
+        fill="#081326"
+        stroke={isScriptPath ? '#38BDF8' : '#334E73'}
+        strokeWidth="1.5"
+      />
+      <text x="312" y="96" textAnchor="middle" fill={isScriptPath ? '#7DD3FC' : '#B8C4D9'} fontSize="11" fontWeight="600">
+        MAST Merkle Root (m)
+      </text>
+
+      {/* Two leaves inside MAST */}
+      <rect
+        x="236"
+        y="108"
+        width="70"
+        height="32"
+        rx="4"
+        fill={isScriptPath ? '#D4A017' : '#102849'}
+        fillOpacity={isScriptPath ? 0.25 : 1}
+        stroke={isScriptPath ? '#D4A017' : '#223B5E'}
+        strokeWidth="1"
+      />
+      <text
+        x="271"
+        y="128"
+        textAnchor="middle"
+        fill={isScriptPath ? '#D4A017' : '#7E91B0'}
+        fontSize="9.5"
+        fontFamily="monospace"
+      >
+        Leaf A
+      </text>
+
+      <rect
+        x="318"
+        y="108"
+        width="70"
+        height="32"
+        rx="4"
+        fill="#102849"
+        stroke={isScriptPath ? '#38BDF8' : '#223B5E'}
+        strokeWidth="1"
+      />
+      <text
+        x="353"
+        y="128"
+        textAnchor="middle"
+        fill={isScriptPath ? '#7DD3FC' : '#7E91B0'}
+        fontSize="9.5"
+        fontFamily="monospace"
+      >
+        {isScriptPath ? 'Hash B' : 'Hidden'}
+      </text>
+
+      <line x1="400" y1="113" x2="434" y2="113" stroke="#D4A017" strokeWidth="1.75" />
+
+      {/* Tweaked Output Key Q */}
+      <rect x="434" y="80" width="202" height="66" rx="8" fill="#081326" stroke="#D4A017" strokeWidth="2" />
+      <text x="535" y="106" textAnchor="middle" fill="#D4A017" fontSize="11.5" fontWeight="600">
+        Output Key Q (bc1p...)
+      </text>
+      <text x="535" y="127" textAnchor="middle" fill="#F4F6FA" fontSize="10.5" fontFamily="monospace">
+        Q = P + H_taptweak(P || m)·G
+      </text>
+
+      {/* Bottom On-Chain Witness Result */}
+      <rect
+        x="44"
+        y="174"
+        width="592"
+        height="54"
+        rx="8"
+        fill="#081326"
+        stroke={isScriptPath ? '#38BDF8' : '#D4A017'}
+        strokeWidth="1.5"
+      />
+      <text x="340" y="198" textAnchor="middle" fill="#F4F6FA" fontSize="12" fontWeight="600">
+        {isScriptPath
+          ? 'On-Chain Witness: [Args, Leaf A Script, Control Block + Hash B] — Leaf B stays private'
+          : 'On-Chain Witness: [64-Byte Schnorr Signature] — Indistinguishable from single-sig'}
+      </text>
+      <text x="340" y="216" textAnchor="middle" fill="#B8C4D9" fontSize="10.5">
+        {isScriptPath
+          ? 'Executed under BIP 342 Tapscript rules (OP_CHECKSIGADD, batch verification, OP_SUCCESSx hooks)'
+          : 'Lowest fee footprint: unused recovery timelocks & backup scripts never touch the blockchain'}
+      </text>
     </svg>
   );
 }

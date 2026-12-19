@@ -144,7 +144,7 @@ export function QuizHub({
           )}
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
           {stats.perChapter.map(({ chapter, total, answered, correct }) => {
             const isSelected = filterChapter === chapter.id;
             return (

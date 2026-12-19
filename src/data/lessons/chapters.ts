@@ -712,4 +712,140 @@ bool ShouldSwitchTip(const CBlockIndex* candidate, const CBlockIndex* active) {
       },
     ],
   },
+  {
+    id: 'taproot-schnorr',
+    number: 6,
+    title: 'Taproot, Schnorr & Key-Path Privacy',
+    shortTitle: 'Taproot & Schnorr',
+    subtitle: 'BIP 340 Schnorr signatures, BIP 341 MAST script commitments, BIP 342 Tapscript, and cooperative key-path privacy.',
+    readTimeMinutes: 7,
+    summary:
+      'Activated at block 709,632 (November 2021) as SegWit v1, Taproot combines Schnorr signatures (BIP 340), Merklized Alternative Script Trees (BIP 341), and Tapscript (BIP 342) so cooperative multisig wallets, Lightning channels, and complex timelocks spend identically on-chain to single-signature keys.',
+    keyTakeaways: [
+      'BIP 340 Schnorr signatures are linear, 64-byte fixed-length signatures enabling native key aggregation (e.g., MuSig2) and batch verification.',
+      'BIP 341 commits an optional Merkle root of fallback scripts into the public key itself (Q = P + H_taptweak(P || m)·G).',
+      'Cooperative spends use the key path—revealing only one 64-byte signature while keeping unexecuted scripts completely private off-chain.',
+      'BIP 342 (Tapscript) replaces OP_CHECKMULTISIG with OP_CHECKSIGADD and adds clean upgrade hooks (OP_SUCCESSx) for future soft forks.',
+    ],
+    diagram: {
+      kind: 'taproot',
+      title: 'Taproot (P2TR): Key-Path Spend vs. MAST Script-Path Spend',
+      caption:
+        'Toggle between the cooperative key-path spend (single 64 B Schnorr signature, unused scripts hidden) and fallback script-path reveal (one leaf + Merkle proof).',
+    },
+    comparisonTable: {
+      title: 'Legacy ECDSA / P2WSH vs. Schnorr / Taproot (P2TR)',
+      leftHeader: 'ECDSA / P2WSH (SegWit v0)',
+      rightHeader: 'Schnorr / Taproot (SegWit v1)',
+      rows: [
+        {
+          dimension: 'Signature Size & Format',
+          leftValue: '70–72 bytes DER-encoded; non-linear, no native key aggregation.',
+          rightValue: 'Fixed 64 bytes (BIP 340); linear, supports MuSig2 & batch verification.',
+        },
+        {
+          dimension: 'Multisig On-Chain Footprint',
+          leftValue: 'Exposes m-of-n threshold, all pubkeys, and all signatures upon spend.',
+          rightValue: 'Cooperative spend shows 1 pubkey + 1 signature—indistinguishable from single-sig.',
+        },
+        {
+          dimension: 'Unused Script Branches',
+          leftValue: 'Full redeemScript/witnessScript revealed on-chain even for untaken paths.',
+          rightValue: 'Hidden behind Merkle root; only the executed leaf and proof path are revealed.',
+        },
+        {
+          dimension: 'Sighash Upgrade Path',
+          leftValue: 'BIP 143 v0 digest; OP_CHECKMULTISIG dummy-element quirk remains.',
+          rightValue: 'BIP 341/342 commits all spent amounts/scripts; OP_CHECKSIGADD & OP_SUCCESSx.',
+        },
+      ],
+    },
+    sections: [
+      {
+        id: 'bip340-schnorr-linearity',
+        heading: 'BIP 340 Schnorr Signatures and Key Aggregation',
+        paragraphs: [
+          'ECDSA was standardized in the 1990s because Schnorr signatures were encumbered by patent until 2008. BIP 340 introduces 64-byte Schnorr signatures over secp256k1 using x-only 32-byte public keys and domain-separated tagged hashes (`SHA256(SHA256(tag) || SHA256(tag) || msg)`) to prevent cross-protocol collisions.',
+          'Because Schnorr signature verification is linear, multiple signers can aggregate their public keys and partial signatures interactively (via MuSig2, BIP 327) into a single 32-byte key and a single 64-byte signature. To full nodes verifying the block, a 3-of-3 institutional vault or 2-of-2 Lightning channel looks and costs the exact same weight as a solo single-key spend.',
+        ],
+      },
+      {
+        id: 'bip341-taproot-mast',
+        heading: 'BIP 341 Taproot: Key-Tweaking and MAST Commitments',
+        paragraphs: [
+          'In SegWit v0 (`P2WSH`), spending any complex policy requires revealing the entire witness script—including backup recovery branches that were never executed. Taproot (`P2TR`, SegWit v1, Bech32m prefix `bc1p`) instead hides a Merkle tree of alternative scripts (MAST) inside the output’s public key via a cryptographic tweak: `Q = P + t·G`, where `t = H_TapTweak(P || merkle_root)`.',
+          'If participants cooperate, they sign with the tweaked private key and reveal zero scripts on-chain (the **key path**). Only in a dispute or recovery scenario does a spender reveal one specific leaf script plus its compact sibling Merkle proof and control block (the **script path**)—never exposing unused branches.',
+        ],
+        codeSnippet: {
+          title: 'Taproot Output Key Tweak & Spend Paths',
+          languageLabel: 'Simplified Educational Pseudocode',
+          code: `PubKey ComputeTaprootOutputKey(PubKey internal_P, Hash256 merkle_root) {
+  // Tagged hash prevents cross-protocol tweak reuse (BIP 341)
+  Scalar t = HashTapTweak(internal_P.x_only || merkle_root);
+  return internal_P + (t * G); // Output key Q encoded in bc1p... scriptPubKey
+}
+
+bool SpendP2TR(Witness w, PubKey Q) {
+  if (w.size() == 1) return VerifySchnorr(Q, sighash, w[0]); // Key path: 1 sig, full privacy
+  return VerifyMerkleProof(Q, w.leaf_script, w.control_block) && EvalTapscript(w);
+}`,
+          caption:
+            'Simplified Educational Pseudocode illustrating BIP 341 key-path privacy versus script-path Merkle reveal.',
+        },
+      },
+      {
+        id: 'bip342-tapscript-and-activation',
+        heading: 'BIP 342 Tapscript and Speedy Trial Activation',
+        paragraphs: [
+          'When a Taproot output falls back to its script path, execution runs under BIP 342 Tapscript rules. Tapscript deprecates `OP_CHECKMULTISIG` in favor of batch-verifiable `OP_CHECKSIGADD`, removes the legacy 10,000-byte script ceiling, and repurposes unused opcodes into `OP_SUCCESSx` hooks so future soft forks can introduce new opcodes cleanly without awkward `OP_NOP` semantics.',
+          'Taproot activated cleanly at block `709,632` (November 14, 2021) via Speedy Trial—a shortened BIP 9 variant using a 90% miner signaling threshold (1,815 of 2,016 blocks) with a built-in delay window, ending months before the lock-in deadline.',
+        ],
+      },
+    ],
+    primarySources: [
+      {
+        identifier: 'BIP 340',
+        title: 'Schnorr Signatures for secp256k1 — Wuille, Nick, Ruffing (2020)',
+        scope: 'Defines 64-byte Schnorr signatures, x-only 32-byte pubkeys, tagged hashes, and batch verification.',
+      },
+      {
+        identifier: 'BIP 341',
+        title: 'Taproot: SegWit Version 1 Spending Rules — Wuille, Nick, Towns (2020)',
+        scope: 'Specifies P2TR key tweaking Q = P + t·G, MAST script-path commitments, and v1 sighash.',
+      },
+      {
+        identifier: 'BIP 342',
+        title: 'Validation of Taproot Scripts (Tapscript) — Wuille, Nick, Towns (2020)',
+        scope: 'Replaces OP_CHECKMULTISIG with OP_CHECKSIGADD and adds OP_SUCCESSx soft-fork hooks.',
+      },
+      {
+        identifier: 'BIP 327 & BIP 350',
+        title: 'MuSig2 Multi-Signatures & Bech32m Addresses (2021–2022)',
+        scope: 'Two-round key aggregation protocol and updated error-detecting bc1p address encoding.',
+      },
+    ],
+    checkCallouts: [
+      {
+        id: 'ch6-check-1',
+        prompt: 'What appears on-chain when a 3-of-3 multisig vault using MuSig2 spends cooperatively through a Taproot key path?',
+        hint: 'Consider how linear Schnorr key aggregation encodes multiple cosigners.',
+        answer:
+          'Only a single 32-byte x-only output key and a single 64-byte Schnorr signature—indistinguishable on-chain from a standard single-signature wallet.',
+      },
+      {
+        id: 'ch6-check-2',
+        prompt: 'If a Taproot output commits to 4 fallback spending scripts and one is executed via script path, how many scripts are revealed?',
+        hint: 'Think about how a Merkle tree proves leaf membership.',
+        answer:
+          'Only the 1 executed leaf script is revealed, along with the compact sibling hashes (Merkle proof) needed to reconstruct the root; the other 3 scripts remain private.',
+      },
+      {
+        id: 'ch6-check-3',
+        prompt: 'Why did BIP 342 replace OP_CHECKMULTISIG with OP_CHECKSIGADD inside Tapscript?',
+        hint: 'Think about batch signature verification across a block.',
+        answer:
+          'OP_CHECKMULTISIG checked signatures iteratively in a way incompatible with linear Schnorr batch verification; OP_CHECKSIGADD evaluates signatures cleanly for batching and removes the legacy dummy-element quirk.',
+      },
+    ],
+  },
 ];

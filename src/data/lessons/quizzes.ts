@@ -264,4 +264,48 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     explanation:
       'Because decentralized nodes exhibit upgrade lag, publishing full inflation exploit instructions immediately would put un-upgraded miners and exchanges at acute risk before patches rolled out.',
   },
+
+  // Chapter 6: Taproot, Schnorr & Key-Path Privacy
+  {
+    id: 'q6-1',
+    chapterId: 'taproot-schnorr',
+    question: 'What appears on-chain when a MuSig2 multisig group spends cooperatively via a Taproot key path?',
+    options: [
+      'Every individual cosigner public key and DER-encoded ECDSA signature.',
+      'A single 32-byte x-only output key and one 64-byte Schnorr signature.',
+      'The complete MAST script tree including every unused recovery branch.',
+      'An OP_CHECKMULTISIG script followed by an OP_RETURN commitment.',
+    ],
+    correctIndex: 1,
+    explanation:
+      'Because BIP 340 Schnorr signatures are linear, MuSig2 aggregates multiple keys and signatures into one key and one 64-byte signature, matching single-sig privacy and fee weight.',
+  },
+  {
+    id: 'q6-2',
+    chapterId: 'taproot-schnorr',
+    question: 'In BIP 341 Taproot, how are unexecuted fallback spending conditions kept hidden on a script-path spend?',
+    options: [
+      'They are encrypted with the miner’s coinbase private key.',
+      'They remain folded into sibling hashes inside the MAST Merkle root rather than revealed in full.',
+      'Full nodes strip unused scripts out of the mempool after 6 confirmations.',
+      'They are moved into legacy nSequence bits outside the witness.',
+    ],
+    correctIndex: 1,
+    explanation:
+      'A script-path spend only discloses the executed leaf script and the compact Merkle proof hashes connecting it to the tweaked output key; unexecuted branches stay private.',
+  },
+  {
+    id: 'q6-3',
+    chapterId: 'taproot-schnorr',
+    question: 'Which BIP 342 Tapscript opcode replaced OP_CHECKMULTISIG to support Schnorr batch verification?',
+    options: [
+      'OP_HASH256',
+      'OP_CHECKLOCKTIMEVERIFY',
+      'OP_CHECKSIGADD',
+      'OP_VERIFY_BATCH',
+    ],
+    correctIndex: 2,
+    explanation:
+      'BIP 342 introduced OP_CHECKSIGADD so multi-signature policies accumulate verified signatures linearly while remaining compatible with Schnorr batch verification.',
+  },
 ];
