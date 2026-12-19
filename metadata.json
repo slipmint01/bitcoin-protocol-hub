@@ -1,0 +1,6 @@
+{
+  "name": "Sound Ledger — Bitcoin Protocol & History",
+  "description": "An editorial, mobile-first educational curriculum exploring Bitcoin's market history, open-source governance, consensus forks, security economics, and vulnerability patching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
